@@ -28,6 +28,7 @@ func _ready() -> void:
 	mapTexture = ImageTexture.create_from_image(image)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	clip_contents = true
+	resized.connect(ClampPan)
 	
 
 
@@ -64,9 +65,7 @@ func ZoomAt(point: Vector2, factor: float) -> void:
 	var before := (point - MapOrigin()) / TileSize()
 	zoom = clampf(zoom * factor, 0.1, 20.0)
 	pan += point - (MapOrigin() + before * TileSize())
-	if zoom <= 1.0:
-		pan = Vector2.ZERO
-	queue_redraw()
+	ClampPan()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -81,7 +80,7 @@ func _gui_input(event: InputEvent) -> void:
 				tileClicked.emit(p.y * World.W + p.x)
 	elif event is InputEventMouseMotion and event.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE):
 		pan += event.relative
-		queue_redraw()
+		ClampPan()
 
 
 func TileAt(point: Vector2) -> int:
@@ -97,3 +96,10 @@ func _can_drop_data(atPosition: Vector2, data: Variant) -> bool:
 
 func _drop_data(atPosition: Vector2, data: Variant) -> void:
 	cardDropped.emit(data["card"], TileAt(atPosition))
+
+
+func ClampPan() -> void:
+	var mapSize := Vector2(World.W, World.H) * TileSize()
+	var limit := ((mapSize - size) / 2.0).max(Vector2.ZERO)
+	pan = pan.clamp(-limit, limit)
+	queue_redraw()
