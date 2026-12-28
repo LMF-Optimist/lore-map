@@ -13,7 +13,7 @@ const START_NAMES := ["Veska", "Orun", "Calder", "Ithil"]
 
 var rng := RandomNumberGenerator.new()
 var terrain := PackedByteArray()
-var tile_owner := PackedByteArray()  # 0 = unclaimed, otherwise a nation id
+var tileOwner := PackedByteArray()   # 0 = unclaimed, otherwise a nation id
 var nations: Array = [null]          # index = nation id
 var attacks: Array = []
 var events: Array = []               # every change to the world is recorded here
@@ -21,19 +21,19 @@ var year := 1
 var tick := 0
 
 
-func _init(world_seed: int) -> void:
-	rng.seed = world_seed
+func _init(worldSeed: int) -> void:
+	rng.seed = worldSeed
 	terrain.resize(W * H)
-	tile_owner.resize(W * H)
-	_make_terrain(world_seed)
-	_place_nations()
+	tileOwner.resize(W * H)
+	MakeTerrain(worldSeed)
+	PlaceNations()
 
 
 # ---------- setup ----------
 
-func _make_terrain(world_seed: int) -> void:
+func MakeTerrain(worldSeed: int) -> void:
 	var noise := FastNoiseLite.new()
-	noise.seed = world_seed
+	noise.seed = worldSeed
 	noise.frequency = 0.025
 	for i in W * H:
 		var x := i % W
@@ -49,7 +49,7 @@ func _make_terrain(world_seed: int) -> void:
 			terrain[i] = MOUNTAINS
 
 
-func _largest_landmass() -> Array:
+func LargestLandmass() -> Array:
 	var seen := {}
 	var best: Array = []
 	for start in W * H:
@@ -59,7 +59,7 @@ func _largest_landmass() -> Array:
 		seen[start] = true
 		var head := 0
 		while head < group.size():
-			for n in neighbours(group[head]):
+			for n in Neighbours(group[head]):
 				if terrain[n] != WATER and not seen.has(n):
 					seen[n] = true
 					group.append(n)
@@ -69,36 +69,36 @@ func _largest_landmass() -> Array:
 	return best
 
 
-func _place_nations() -> void:
-	var land := _largest_landmass()
+func PlaceNations() -> void:
+	var land := LargestLandmass()
 	var spawns: Array = []
 	for id in range(1, START_NAMES.size() + 1):
 		# Try random spots and keep the one furthest from the other nations.
-		var best_tile: int = land[0]
-		var best_distance := -1.0
+		var bestTile: int = land[0]
+		var bestDistance := -1.0
 		for attempt in 200:
 			var tile: int = land[rng.randi_range(0, land.size() - 1)]
 			var nearest := 100000.0
 			for other in spawns:
-				nearest = minf(nearest, _position(tile).distance_to(_position(other)))
-			if nearest > best_distance:
-				best_distance = nearest
-				best_tile = tile
-		spawns.append(best_tile)
+				nearest = minf(nearest, Position(tile).distance_to(Position(other)))
+			if nearest > bestDistance:
+				bestDistance = nearest
+				bestTile = tile
+		spawns.append(bestTile)
 		nations.append({"name": START_NAMES[id - 1], "troops": 200.0, "tiles": 0})
 		for i in land:
-			if tile_owner[i] == EMPTY and _position(i).distance_to(_position(best_tile)) <= 3.5:
-				_claim(i, id)
-		record("founded", id, 0, 0, region_name(_position(best_tile)))
+			if tileOwner[i] == EMPTY and Position(i).distance_to(Position(bestTile)) <= 3.5:
+				Claim(i, id)
+		Record("founded", id, 0, 0, RegionName(Position(bestTile)))
 
 
 # ---------- helpers ----------
 
-func _position(i: int) -> Vector2:
+func Position(i: int) -> Vector2:
 	return Vector2(i % W, i / W)
 
 
-func neighbours(i: int) -> Array:
+func Neighbours(i: int) -> Array:
 	var result: Array = []
 	if i % W > 0:
 		result.append(i - 1)
@@ -111,21 +111,21 @@ func neighbours(i: int) -> Array:
 	return result
 
 
-func is_alive(id: int) -> bool:
+func IsAlive(id: int) -> bool:
 	return nations[id].tiles > 0
 
 
-func share_border(a: int, b: int) -> bool:
+func ShareBorder(a: int, b: int) -> bool:
 	for i in W * H:
-		if tile_owner[i] != a:
+		if tileOwner[i] != a:
 			continue
-		for n in neighbours(i):
-			if tile_owner[n] == b and terrain[n] != WATER:
+		for n in Neighbours(i):
+			if tileOwner[n] == b and terrain[n] != WATER:
 				return true
 	return false
 
 
-func region_name(p: Vector2) -> String:
+func RegionName(p: Vector2) -> String:
 	var ns := "north" if p.y < H / 3.0 else ("south" if p.y > H * 2.0 / 3.0 else "")
 	var ew := "west" if p.x < W / 3.0 else ("east" if p.x > W * 2.0 / 3.0 else "")
 	if ns == "" and ew == "":
@@ -135,22 +135,22 @@ func region_name(p: Vector2) -> String:
 	return "the " + ns + "-" + ew
 
 
-func _claim(i: int, id: int) -> void:
-	var old := tile_owner[i]
+func Claim(i: int, id: int) -> void:
+	var old := tileOwner[i]
 	if old != EMPTY:
 		nations[old].tiles -= 1
-	tile_owner[i] = id
+	tileOwner[i] = id
 	nations[id].tiles += 1
 
 
-func record(type: String, actor: int, target: int, tiles: int, where: String) -> void:
+func Record(type: String, actor: int, target: int, tiles: int, where: String) -> void:
 	events.append({"year": year, "type": type, "actor": actor,
 		"target": target, "tiles": tiles, "where": where})
 
 
-## Turns a record into a sentence. Names are looked up now, so renaming
+## Turns a Record into a sentence. Names are looked up now, so renaming
 ## a nation also updates its past.
-func describe(e: Dictionary) -> String:
+func Describe(e: Dictionary) -> String:
 	var who: String = nations[e.actor].name
 	var whom: String = nations[e.target].name if e.target != EMPTY else ""
 	match e.type:
@@ -172,22 +172,22 @@ func describe(e: Dictionary) -> String:
 # ---------- rounds ----------
 
 ## cards: Array of {"nation": id, "type": "expand" or "attack", "target": id}
-func start_resolution(cards: Array) -> void:
+func StartResolution(cards: Array) -> void:
 	attacks.clear()
 	tick = 0
 	for card in cards:
 		var nation: Dictionary = nations[card.nation]
 		var troops: float = nation.troops * 0.4
 		nation.troops -= troops
-		_add_attack(card.nation, card.target, troops)
-	_cancel_opposing_attacks()
+		AddAttack(card.nation, card.target, troops)
+	CancelOpposingAttacks()
 	for attack in attacks:
 		for i in W * H:
-			if tile_owner[i] == attack.actor:
-				_queue_neighbours(attack, i)
+			if tileOwner[i] == attack.actor:
+				QueueNeighbours(attack, i)
 
 
-func _add_attack(actor: int, target: int, troops: float) -> void:
+func AddAttack(actor: int, target: int, troops: float) -> void:
 	for attack in attacks:
 		if attack.actor == actor and attack.target == target:
 			attack.troops += troops
@@ -196,7 +196,7 @@ func _add_attack(actor: int, target: int, troops: float) -> void:
 		"heap": [], "queued": {}, "taken": 0, "sum": Vector2.ZERO, "done": false})
 
 
-func _cancel_opposing_attacks() -> void:
+func CancelOpposingAttacks() -> void:
 	for a in attacks:
 		for b in attacks:
 			if a.target == b.actor and b.target == a.actor:
@@ -205,8 +205,8 @@ func _cancel_opposing_attacks() -> void:
 				b.troops -= clash
 
 
-## Advances time by one step. Returns false once every attack has finished.
-func step() -> bool:
+## Advances time by one Step. Returns false once every attack has finished.
+func Step() -> bool:
 	tick += 1
 	var active := false
 	for attack in attacks:
@@ -214,90 +214,90 @@ func step() -> bool:
 			continue
 		var quota := maxi(2, int(attack.heap.size() * 0.15))
 		while quota > 0 and not attack.done:
-			if attack.heap.is_empty() or not is_alive(attack.actor):
-				_finish(attack)
-			elif _take_next_tile(attack):
+			if attack.heap.is_empty() or not IsAlive(attack.actor):
+				Finish(attack)
+			elif TakeNextTile(attack):
 				quota -= 1
 		if not attack.done:
 			active = true
 	return active
 
 
-func _take_next_tile(attack: Dictionary) -> bool:
-	var i: int = _heap_pop(attack.heap)[1]
+func TakeNextTile(attack: Dictionary) -> bool:
+	var i: int = HeapPop(attack.heap)[1]
 	attack.queued.erase(i)
-	if tile_owner[i] != attack.target or not _touches(i, attack.actor):
+	if tileOwner[i] != attack.target or not Touches(i, attack.actor):
 		return false
 
 	var cost: float = TERRAIN_COST[terrain[i]]
-	var defender_loss := 0.0
+	var defenderLoss := 0.0
 	if attack.target != EMPTY:
 		var defender: Dictionary = nations[attack.target]
-		defender_loss = defender.troops / maxf(1.0, defender.tiles)
-		cost *= 1.0 + defender_loss
+		defenderLoss = defender.troops / maxf(1.0, defender.tiles)
+		cost *= 1.0 + defenderLoss
 	if attack.troops < cost:
-		_finish(attack)
+		Finish(attack)
 		return false
 
 	attack.troops -= cost
 	if attack.target != EMPTY:
-		nations[attack.target].troops -= defender_loss
-	_claim(i, attack.actor)
+		nations[attack.target].troops -= defenderLoss
+	Claim(i, attack.actor)
 	attack.taken += 1
-	attack.sum += _position(i)
-	if attack.target != EMPTY and not is_alive(attack.target):
-		record("fell", attack.actor, attack.target, 0, "")
-	_queue_neighbours(attack, i)
+	attack.sum += Position(i)
+	if attack.target != EMPTY and not IsAlive(attack.target):
+		Record("fell", attack.actor, attack.target, 0, "")
+	QueueNeighbours(attack, i)
 	return true
 
 
-func _touches(i: int, id: int) -> bool:
-	for n in neighbours(i):
-		if tile_owner[n] == id:
+func Touches(i: int, id: int) -> bool:
+	for n in Neighbours(i):
+		if tileOwner[n] == id:
 			return true
 	return false
 
 
-func _queue_neighbours(attack: Dictionary, from: int) -> void:
-	for n in neighbours(from):
-		if terrain[n] == WATER or tile_owner[n] != attack.target or attack.queued.has(n):
+func QueueNeighbours(attack: Dictionary, from: int) -> void:
+	for n in Neighbours(from):
+		if terrain[n] == WATER or tileOwner[n] != attack.target or attack.queued.has(n):
 			continue
 		var owned := 0
-		for m in neighbours(n):
-			if tile_owner[m] == attack.actor:
+		for m in Neighbours(n):
+			if tileOwner[m] == attack.actor:
 				owned += 1
 		# Lowest goes first: rough ground waits, gaps fill before spikes grow.
 		var priority: float = tick + TERRAIN_COST[terrain[n]] * (rng.randf_range(1.0, 1.5) - 0.2 * owned) * 4.0
 		attack.queued[n] = true
-		_heap_push(attack.heap, [priority, n])
+		HeapPush(attack.heap, [priority, n])
 
 
-func _finish(attack: Dictionary) -> void:
+func Finish(attack: Dictionary) -> void:
 	attack.done = true
 	nations[attack.actor].troops += attack.troops  # survivors go home
 	if attack.taken > 0:
 		var type := "expand" if attack.target == EMPTY else "attack"
-		record(type, attack.actor, attack.target, attack.taken, region_name(attack.sum / attack.taken))
-	elif not is_alive(attack.actor):
+		Record(type, attack.actor, attack.target, attack.taken, RegionName(attack.sum / attack.taken))
+	elif not IsAlive(attack.actor):
 		pass  # destroyed before it could act
 	elif attack.target == EMPTY:
-		record("stalled", attack.actor, 0, 0, "")
+		Record("stalled", attack.actor, 0, 0, "")
 	else:
-		record("repelled", attack.actor, attack.target, 0, "")
+		Record("repelled", attack.actor, attack.target, 0, "")
 
 
-func end_year() -> void:
+func EndYear() -> void:
 	year += 1
 	for id in range(1, nations.size()):
 		var nation: Dictionary = nations[id]
-		if is_alive(id):
+		if IsAlive(id):
 			var cap: float = 200.0 + nation.tiles * 3.0
 			nation.troops = minf(cap, nation.troops + 30.0 + nation.tiles * 0.4)
 
 
 # ---------- binary heap (smallest priority first) ----------
 
-func _heap_push(heap: Array, item: Array) -> void:
+func HeapPush(heap: Array, item: Array) -> void:
 	heap.append(item)
 	var i := heap.size() - 1
 	while i > 0:
@@ -309,7 +309,7 @@ func _heap_push(heap: Array, item: Array) -> void:
 	heap[i] = item
 
 
-func _heap_pop(heap: Array) -> Array:
+func HeapPop(heap: Array) -> Array:
 	var top: Array = heap[0]
 	var last: Array = heap.pop_back()
 	if heap.is_empty():

@@ -1,7 +1,7 @@
 extends TextureRect
 ## Draws the world as one image, one pixel per tile, and reports clicks.
 
-signal tile_clicked(index: int)
+signal tileClicked(index: int)
 
 const World := preload("res://world.gd")
 
@@ -26,16 +26,16 @@ func _ready() -> void:
 	stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 
 
-func draw_world(world: World, highlight: int) -> void:
+func DrawWorld(world: World, highlight: int) -> void:
 	for i in World.W * World.H:
-		var id := world.tile_owner[i]
+		var id := world.tileOwner[i]
 		var colour: Color = TERRAIN_COLOURS[world.terrain[i]]
 		if id != World.EMPTY:
 			colour = colour.lerp(NATION_COLOURS[id], 0.75)
 			if id == highlight:
 				colour = colour.lightened(0.25)
-			for n in world.neighbours(i):
-				if world.tile_owner[n] != id:
+			for n in world.Neighbours(i):
+				if world.tileOwner[n] != id:
 					colour = colour.darkened(0.35)
 					break
 		image.set_pixel(i % World.W, i / World.W, colour)
@@ -48,4 +48,4 @@ func _gui_input(event: InputEvent) -> void:
 		var offset := (size - Vector2(World.W, World.H) * zoom) / 2.0
 		var p := Vector2i(((event.position - offset) / zoom).floor())
 		if Rect2i(0, 0, World.W, World.H).has_point(p):
-			tile_clicked.emit(p.y * World.W + p.x)
+			tileClicked.emit(p.y * World.W + p.x)
