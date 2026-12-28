@@ -37,14 +37,38 @@ func _ready() -> void:
 	undoButton.disabled = true
 	nextButton.disabled = true
 	nextButton.text = "Next nation"
+	ChooseMap()
+
+
+func ChooseMap() -> void:
+	var dialog := FileDialog.new()
+	dialog.title = "Choose a greyscale map (cancel for random)"
+	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.filters = ["*.png ; PNG image", "*.jpg ; JPEG image", "*.jpeg ; JPEG image"]
+	dialog.use_native_dialog = true
+	dialog.file_selected.connect(OnMapChosen)
+	dialog.canceled.connect(StartWorld.bind(null))
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(800, 600))
+
+
+func OnMapChosen(path: String) -> void:
+	StartWorld(Image.load_from_file(path))
+
+
+func StartWorld(heightMap: Image) -> void:
+	world = World.new(randi(), heightMap)
 	map.DrawWorld(world, 0)
 	PromptPlacement()
+
 
 func PromptPlacement() -> void:
 	var id := world.nations.size()
 	title.text = "Place %s" % World.STARTNAMES[id-1]
 	title.add_theme_color_override("font_color", MapView.NATIONCOLOURS[id])
 	hint.text = "Click on land to found your nation."
+
 
 func PlaceNation(tile: int) -> void:
 	if not world.FoundNation(tile):
@@ -57,6 +81,7 @@ func PlaceNation(tile: int) -> void:
 	else:
 		placing = false
 		StartTurn(1)
+
 
 func BuildInterface() -> void:
 	var columns := HBoxContainer.new()
@@ -92,7 +117,7 @@ func BuildInterface() -> void:
 	panel.add_child(chronicle)
 
 	notesLabel = MakeLabel(panel)
-	notesLabel.text = "Your notes on year 1"
+	notesLabel.text = "Your notes on year 0"
 	notesEdit = TextEdit.new()
 	notesEdit.custom_minimum_size.y = 140
 	notesEdit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
@@ -173,6 +198,8 @@ func QueueCard(index: int, target: int) -> void:
 
 
 func OnTileClicked(tile: int) -> void:
+	if world == null:
+		return
 	if placing:
 		PlaceNation(tile)
 		return
@@ -234,7 +261,7 @@ func FinishRound() -> void:
 	noteYear = world.year  # write about what you just watched
 	notesEdit.text = notes.get(noteYear, "")
 	notesLabel.text = "Your notes on year %d" % noteYear
-	world.EndYear()
+	world.EndPeriod()
 	for id in range(1, world.nations.size()):
 		if world.IsAlive(id):
 			StartTurn(id)

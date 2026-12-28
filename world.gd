@@ -18,16 +18,19 @@ var tileOwner := PackedByteArray()   # 0 = unclaimed, otherwise a nation id
 var nations: Array = [null]          # index = nation id
 var attacks: Array = []
 var events: Array = []               # every change to the world is recorded here
-var year := 1
+var year := 0
+var timePeriod := 5
 var tick := 0
 
 
-func _init(worldSeed: int) -> void:
+func _init(worldSeed: int, heightMap: Image = null) -> void:
 	rng.seed = worldSeed
 	terrain.resize(W * H)
 	tileOwner.resize(W * H)
-	MakeTerrain(worldSeed)
-
+	if heightMap == null:
+		MakeTerrain(worldSeed)
+	else:
+		MakeTerrainFromImage(heightMap)
 
 
 # ---------- setup ----------
@@ -45,6 +48,21 @@ func MakeTerrain(worldSeed: int) -> void:
 		elif height < 0.22:
 			terrain[i] = PLAINS
 		elif height < 0.38:
+			terrain[i] = HILLS
+		else:
+			terrain[i] = MOUNTAINS
+
+
+func MakeTerrainFromImage(source: Image) -> void:
+	var picture: Image = source.duplicate()
+	picture.resize(W, H, Image.INTERPOLATE_NEAREST)
+	for i in W * H:
+		var shade := picture.get_pixel(i % W, i / W).get_luminance()
+		if shade > 0.75 or picture.get_pixel(i % W, i / W).a < 0.5:
+			terrain[i] = WATER
+		elif shade > 0.4:
+			terrain[i] = PLAINS
+		elif shade > 0.2:
 			terrain[i] = HILLS
 		else:
 			terrain[i] = MOUNTAINS
@@ -143,6 +161,7 @@ func Describe(e: Dictionary) -> String:
 
 ## cards: Array of {"nation": id, "type": "expand" or "attack", "target": id}
 func StartResolution(cards: Array) -> void:
+	year += timePeriod
 	attacks.clear()
 	tick = 0
 	for card in cards:
@@ -256,8 +275,7 @@ func Finish(attack: Dictionary) -> void:
 		Record("repelled", attack.actor, attack.target, 0, "")
 
 
-func EndYear() -> void:
-	year += 1
+func EndPeriod() -> void:
 	for id in range(1, nations.size()):
 		var nation: Dictionary = nations[id]
 		if IsAlive(id):

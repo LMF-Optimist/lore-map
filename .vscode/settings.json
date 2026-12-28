@@ -1,3 +1,4 @@
 {
-    "workbench.colorTheme": "Dark 2026"
+    "workbench.colorTheme": "Dark 2026",
+    "godotTools.editorPath.godot4": "d:\\Steam\\steamapps\\common\\Godot Engine\\godot.windows.opt.tools.64.exe"
 }

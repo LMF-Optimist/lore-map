@@ -1,5 +1,2 @@
 res://main.gd
-res://main.tscn
-res://map_view.gd
 res://world.gd
-res://rename.gd
