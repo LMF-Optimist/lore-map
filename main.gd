@@ -3,11 +3,12 @@ extends Control
 
 const World := preload("res://world.gd")
 const MapView := preload("res://map_view.gd")
-const CARD_NAMES := {"expand": "Expand", "attack": "Attack"}
+const CARDNAMES := {"expand": "Expand", "attack": "Attack"}
 
 var world: World
 var map: MapView
 var current := 1          # nation whose hand is being played
+var placing := true		  # true = placing a new nation, false = playing cards
 var hand: Array = []
 var queued: Array = []    # cards waiting for the end of the round
 var targeting := -1       # position in hand of an Attack waiting for a target
@@ -15,7 +16,7 @@ var resolving := false
 var stepTimer := 0.0
 var eventsShown := 0
 var notes := {}           # year -> text
-var noteYear := 1        # the year the notes box is about
+var noteYear := 1         # the year the notes box is about
 
 var title: Label
 var nameEdit: LineEdit
@@ -32,9 +33,30 @@ var notesLabel: Label
 func _ready() -> void:
 	world = World.new(randi())
 	BuildInterface()
-	ShowNewEvents()
-	StartTurn(1)
+	nameEdit.editable = false
+	undoButton.disabled = true
+	nextButton.disabled = true
+	nextButton.text = "Next nation"
+	map.DrawWorld(world, 0)
+	PromptPlacement()
 
+func PromptPlacement() -> void:
+	var id := world.nations.size()
+	title.text = "Place %s" % World.STARTNAMES[id-1]
+	title.add_theme_color_override("font_color", MapView.NATIONCOLOURS[id])
+	hint.text = "Click on land to found your nation."
+
+func PlaceNation(tile: int) -> void:
+	if not world.FoundNation(tile):
+		hint.text = "Cannot place a nation there."
+		return
+	ShowNewEvents()
+	map.DrawWorld(world, 0)
+	if world.nations.size() <= World.STARTNAMES.size():
+		PromptPlacement()
+	else:
+		placing = false
+		StartTurn(1)
 
 func BuildInterface() -> void:
 	var columns := HBoxContainer.new()
@@ -110,13 +132,13 @@ func StartTurn(id: int) -> void:
 func Refresh() -> void:
 	var nation: Dictionary = world.nations[current]
 	title.text = "Year %d: %s to play" % [world.year, nation.name]
-	title.add_theme_color_override("font_color", MapView.NATION_COLOURS[current])
+	title.add_theme_color_override("font_color", MapView.NATIONCOLOURS[current])
 	stats.text = "Troops: %d    Lands: %d" % [int(nation.troops), nation.tiles]
 
 	for child in handBox.get_children():
 		child.queue_free()
 	for i in hand.size():
-		var button := MakeButton(handBox, CARD_NAMES[hand[i].type], OnCard.bind(i))
+		var button := MakeButton(handBox, CARDNAMES[hand[i].type], OnCard.bind(i))
 		button.custom_minimum_size = Vector2(110, 60)
 		button.disabled = hand[i].used or resolving
 
@@ -151,6 +173,9 @@ func QueueCard(index: int, target: int) -> void:
 
 
 func OnTileClicked(tile: int) -> void:
+	if placing:
+		PlaceNation(tile)
+		return
 	if resolving or targeting < 0:
 		return
 	var target := world.tileOwner[tile]
@@ -189,7 +214,7 @@ func OnNext() -> void:
 	Refresh()
 
 
-func process(delta: float) -> void:
+func _process(delta: float) -> void:
 	if not resolving:
 		return
 	stepTimer += delta

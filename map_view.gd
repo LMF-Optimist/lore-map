@@ -5,12 +5,12 @@ signal tileClicked(index: int)
 
 const World := preload("res://world.gd")
 
-const TERRAIN_COLOURS := [Color("2b4a6f"),
+const TERRAINCOLOURS := [Color("2b4a6f"),
 						  Color("a9b97a"),
 						  Color("95895c"), 
 						  Color("77726c")]
 
-const NATION_COLOURS := [Color.BLACK,
+const NATIONCOLOURS := [Color.BLACK,
 						 Color("d1495b"),
 						 Color("edae49"), 
 						 Color("7b5ea7"), 
@@ -29,9 +29,9 @@ func _ready() -> void:
 func DrawWorld(world: World, highlight: int) -> void:
 	for i in World.W * World.H:
 		var id := world.tileOwner[i]
-		var colour: Color = TERRAIN_COLOURS[world.terrain[i]]
+		var colour: Color = TERRAINCOLOURS[world.terrain[i]]
 		if id != World.EMPTY:
-			colour = colour.lerp(NATION_COLOURS[id], 0.75)
+			colour = colour.lerp(NATIONCOLOURS[id], 0.75)
 			if id == highlight:
 				colour = colour.lightened(0.25)
 			for n in world.Neighbours(i):

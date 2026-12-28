@@ -8,8 +8,9 @@ const WATER := 0
 const PLAINS := 1
 const HILLS := 2
 const MOUNTAINS := 3
-const TERRAIN_COST := [0.0, 1.0, 2.0, 4.0]
-const START_NAMES := ["Veska", "Orun", "Calder", "Ithil"]
+const TERRAINCOST := [0.0, 1.0, 2.0, 4.0]
+const STARTNAMES := ["Veska", "Orun", "Calder", "Ithil"]
+const STARTTROOPS := 200.0
 
 var rng := RandomNumberGenerator.new()
 var terrain := PackedByteArray()
@@ -26,7 +27,7 @@ func _init(worldSeed: int) -> void:
 	terrain.resize(W * H)
 	tileOwner.resize(W * H)
 	MakeTerrain(worldSeed)
-	PlaceNations()
+
 
 
 # ---------- setup ----------
@@ -49,47 +50,16 @@ func MakeTerrain(worldSeed: int) -> void:
 			terrain[i] = MOUNTAINS
 
 
-func LargestLandmass() -> Array:
-	var seen := {}
-	var best: Array = []
-	for start in W * H:
-		if terrain[start] == WATER or seen.has(start):
-			continue
-		var group: Array = [start]
-		seen[start] = true
-		var head := 0
-		while head < group.size():
-			for n in Neighbours(group[head]):
-				if terrain[n] != WATER and not seen.has(n):
-					seen[n] = true
-					group.append(n)
-			head += 1
-		if group.size() > best.size():
-			best = group
-	return best
-
-
-func PlaceNations() -> void:
-	var land := LargestLandmass()
-	var spawns: Array = []
-	for id in range(1, START_NAMES.size() + 1):
-		# Try random spots and keep the one furthest from the other nations.
-		var bestTile: int = land[0]
-		var bestDistance := -1.0
-		for attempt in 200:
-			var tile: int = land[rng.randi_range(0, land.size() - 1)]
-			var nearest := 100000.0
-			for other in spawns:
-				nearest = minf(nearest, Position(tile).distance_to(Position(other)))
-			if nearest > bestDistance:
-				bestDistance = nearest
-				bestTile = tile
-		spawns.append(bestTile)
-		nations.append({"name": START_NAMES[id - 1], "troops": 200.0, "tiles": 0})
-		for i in land:
-			if tileOwner[i] == EMPTY and Position(i).distance_to(Position(bestTile)) <= 3.5:
-				Claim(i, id)
-		Record("founded", id, 0, 0, RegionName(Position(bestTile)))
+func FoundNation(tile: int) -> bool:
+	var id := nations.size()
+	if id > STARTNAMES.size() or terrain[tile] == WATER or tileOwner[tile] != EMPTY:
+		return false
+	nations.append({"name": STARTNAMES[id - 1], "tiles": 0, "troops": STARTTROOPS})
+	for i in W * H:
+		if terrain[i] != WATER and tileOwner[i] == EMPTY and Position(i).distance_to(Position(tile)) < 3.5:
+			Claim(i, id)
+	Record("founded", id, EMPTY, 0, RegionName(Position(tile)))
+	return true
 
 
 # ---------- helpers ----------
@@ -229,7 +199,7 @@ func TakeNextTile(attack: Dictionary) -> bool:
 	if tileOwner[i] != attack.target or not Touches(i, attack.actor):
 		return false
 
-	var cost: float = TERRAIN_COST[terrain[i]]
+	var cost: float = TERRAINCOST[terrain[i]]
 	var defenderLoss := 0.0
 	if attack.target != EMPTY:
 		var defender: Dictionary = nations[attack.target]
@@ -267,7 +237,7 @@ func QueueNeighbours(attack: Dictionary, from: int) -> void:
 			if tileOwner[m] == attack.actor:
 				owned += 1
 		# Lowest goes first: rough ground waits, gaps fill before spikes grow.
-		var priority: float = tick + TERRAIN_COST[terrain[n]] * (rng.randf_range(1.0, 1.5) - 0.2 * owned) * 4.0
+		var priority: float = tick + TERRAINCOST[terrain[n]] * (rng.randf_range(1.0, 1.5) - 0.2 * owned) * 4.0
 		attack.queued[n] = true
 		HeapPush(attack.heap, [priority, n])
 
