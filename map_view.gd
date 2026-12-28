@@ -31,7 +31,6 @@ func _ready() -> void:
 	resized.connect(ClampPan)
 	
 
-
 func DrawWorld(world: World, highlight: int) -> void:
 	for i in World.W * World.H:
 		var id := world.tileOwner[i]

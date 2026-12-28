@@ -21,6 +21,8 @@ var eventsShown := 0
 var notes := {}           # year -> text
 var noteYear := 0         # the year the notes box is about
 
+var menu: ColorRect
+var menuMessage: Label
 var title: Label
 var nameEdit: LineEdit
 var stats: Label
@@ -40,24 +42,58 @@ func _ready() -> void:
 	undoButton.disabled = true
 	nextButton.disabled = true
 	nextButton.text = "Next nation"
-	ChooseMap()
+	ShowStartMenu()
+
+
+func ShowStartMenu() -> void:
+	menu = ColorRect.new()  # covers the game and blocks clicks
+	menu.color = Color("1b2430")
+	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(menu)
+
+	var centre := CenterContainer.new()
+	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu.add_child(centre)
+
+	var box := VBoxContainer.new()
+	box.custom_minimum_size.x = 320
+	box.add_theme_constant_override("separation", 12)
+	centre.add_child(box)
+
+	var heading := MakeLabel(box)
+	heading.text = "Lore Map"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	MakeButton(box, "Generate a world", OnGenerate)
+	MakeButton(box, "Upload a map image", ChooseMap)
+	menuMessage = MakeLabel(box)
+
+
+func OnGenerate() -> void:
+	menu.queue_free()
+	StartWorld(null)
 
 
 func ChooseMap() -> void:
 	var dialog := FileDialog.new()
-	dialog.title = "Choose a greyscale map (cancel for random)"
+	dialog.title = "Choose a greyscale map"
 	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dialog.filters = ["*.png ; PNG image", "*.jpg ; JPEG image", "*.jpeg ; JPEG image"]
 	dialog.use_native_dialog = true
 	dialog.file_selected.connect(OnMapChosen)
-	dialog.canceled.connect(StartWorld.bind(null))
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.file_selected.connect(func(_path): dialog.queue_free())
 	add_child(dialog)
 	dialog.popup_centered(Vector2i(800, 600))
 
 
 func OnMapChosen(path: String) -> void:
-	StartWorld(Image.load_from_file(path))
+	var picture := Image.load_from_file(path)
+	if picture == null:
+		menuMessage.text = "Couldn't load that image."
+		return
+	menu.queue_free()
+	StartWorld(picture)
 
 
 func StartWorld(heightMap: Image) -> void:
