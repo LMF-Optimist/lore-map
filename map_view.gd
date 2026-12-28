@@ -1,7 +1,11 @@
-extends TextureRect
+extends Control
 ## Draws the world as one image, one pixel per tile, and reports clicks.
 
 signal tileClicked(index: int)
+
+var mapTexture: ImageTexture
+var zoom := 1.0
+var pan := Vector2.ZERO
 
 const World := preload("res://world.gd")
 
@@ -20,10 +24,10 @@ var image := Image.create_empty(World.W, World.H, false, Image.FORMAT_RGBA8)
 
 
 func _ready() -> void:
-	texture = ImageTexture.create_from_image(image)
+	mapTexture = ImageTexture.create_from_image(image)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	clip_contents = true
+	
 
 
 func DrawWorld(world: World, highlight: int) -> void:
@@ -39,13 +43,41 @@ func DrawWorld(world: World, highlight: int) -> void:
 					colour = colour.darkened(0.35)
 					break
 		image.set_pixel(i % World.W, i / World.W, colour)
-	(texture as ImageTexture).update(image)
+	mapTexture.update(image)
+	queue_redraw()
+
+
+func TileSize() -> float:
+	return minf(size.x / World.W, size.y / World.H) * zoom
+
+
+func MapOrigin() -> Vector2:
+	return (size - Vector2(World.W, World.H) * TileSize()) / 2.0 + pan
+
+
+func _draw() -> void:
+	draw_texture_rect(mapTexture, Rect2(MapOrigin(), Vector2(World.W, World.H) * TileSize()), false)
+
+
+func ZoomAt(point: Vector2, factor: float) -> void:
+	var before := (point - MapOrigin()) / TileSize()
+	zoom = clampf(zoom * factor, 0.1, 20.0)
+	pan += point - (MapOrigin() + before * TileSize())
+	if zoom == 1.0:
+		pan = Vector2.ZERO
+	queue_redraw()
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var zoom := minf(size.x / World.W, size.y / World.H)
-		var offset := (size - Vector2(World.W, World.H) * zoom) / 2.0
-		var p := Vector2i(((event.position - offset) / zoom).floor())
-		if Rect2i(0, 0, World.W, World.H).has_point(p):
-			tileClicked.emit(p.y * World.W + p.x)
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			ZoomAt(event.position, 1.15)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			ZoomAt(event.position, 1.0 / 1.15)
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			var p := Vector2i(((event.position - MapOrigin()) / TileSize()).floor())
+			if Rect2i(0, 0, World.W, World.H).has_point(p):
+				tileClicked.emit(p.y * World.W + p.x)
+	elif event is InputEventMouseMotion and event.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE):
+		pan += event.relative
+		queue_redraw()
