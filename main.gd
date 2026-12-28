@@ -4,6 +4,7 @@ extends Control
 const World := preload("res://world.gd")
 const MapView := preload("res://map_view.gd")
 const CARDNAMES := {"expand": "Expand", "attack": "Attack"}
+const CARDVIEW := preload("res://card_view.gd")
 
 var world: World
 var map: MapView
@@ -16,7 +17,7 @@ var resolving := false
 var stepTimer := 0.0
 var eventsShown := 0
 var notes := {}           # year -> text
-var noteYear := 1         # the year the notes box is about
+var noteYear := 0         # the year the notes box is about
 
 var title: Label
 var nameEdit: LineEdit
@@ -91,6 +92,7 @@ func BuildInterface() -> void:
 	map = MapView.new()
 	map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map.tileClicked.connect(OnTileClicked)
+	map.cardDropped.connect(OnCardDropped)
 	columns.add_child(map)
 
 	var panel := VBoxContainer.new()
@@ -162,10 +164,13 @@ func Refresh() -> void:
 
 	for child in handBox.get_children():
 		child.queue_free()
+	handBox.custom_minimum_size.y = 195
 	for i in hand.size():
-		var button := MakeButton(handBox, CARDNAMES[hand[i].type], OnCard.bind(i))
-		button.custom_minimum_size = Vector2(110, 60)
-		button.disabled = hand[i].used or resolving
+		if hand[i].used or resolving:
+			continue
+		var card := CARDVIEW.new()
+		card.Setup(i, hand[i].type)
+		handBox.add_child(card)
 
 	var isLast := NextLiving(current) == -1
 	nextButton.text = "Advance time" if isLast else "Next nation"
@@ -181,16 +186,6 @@ func NextLiving(after: int) -> int:
 	return -1
 
 
-func OnCard(index: int) -> void:
-	targeting = -1
-	if hand[index].type == "expand":
-		QueueCard(index, World.EMPTY)
-		hint.text = "%s will expand." % world.nations[current].name
-	else:
-		targeting = index
-		hint.text = "Click a neighbouring nation on the map."
-
-
 func QueueCard(index: int, target: int) -> void:
 	hand[index].used = true
 	queued.append({"nation": current, "type": hand[index].type, "target": target})
@@ -198,24 +193,26 @@ func QueueCard(index: int, target: int) -> void:
 
 
 func OnTileClicked(tile: int) -> void:
-	if world == null:
-		return
-	if placing:
+	if world != null and placing:
 		PlaceNation(tile)
-		return
-	if resolving or targeting < 0:
-		return
+
+
+func OnCardDropped(index: int, tile: int) -> void:
 	var target := world.tileOwner[tile]
-	if target == World.EMPTY or target == current:
-		hint.text = "Click another nation's land."
+	var nation: Dictionary = world.nations[current]
+	if hand[index].type == "expand":
+		if target != current:
+			hint.text = "Drop Expand on %s's own land." % nation.name
+			return
+		hint.text = "%s will expand." % nation.name
+		QueueCard(index, World.EMPTY)
+	elif target == World.EMPTY or target == current:
+		hint.text = "Drop Attack on another nation."
 	elif not world.ShareBorder(current, target):
 		hint.text = "%s does not share a border." % world.nations[target].name
 	else:
-		hint.text = "%s will attack %s." % [world.nations[current].name, world.nations[target].name]
-		var index := targeting
-		targeting = -1
+		hint.text = "%s will attack %s." % [nation.name, world.nations[target].name]
 		QueueCard(index, target)
-
 
 func OnUndo() -> void:
 	queued = queued.filter(func(card): return card.nation != current)
@@ -298,7 +295,7 @@ func OnExport() -> void:
 		hint.text = "Could not write the file."
 		return
 	file.store_line("# Chronicle")
-	for year in range(1, world.year + 1):
+	for year in range(0, world.year + 1, world.timePeriod):
 		file.store_line("\n## Year %d\n" % year)
 		for e in world.events:
 			if e.year == year:

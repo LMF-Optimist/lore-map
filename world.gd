@@ -1,8 +1,8 @@
 extends RefCounted
 ## The map and the simulation. Nothing in here touches the screen.
 
-const W := 1600
-const H := 1000
+const W := 160 * 2
+const H := 100 * 2
 const EMPTY := 0
 const WATER := 0
 const PLAINS := 1
@@ -38,7 +38,7 @@ func _init(worldSeed: int, heightMap: Image = null) -> void:
 func MakeTerrain(worldSeed: int) -> void:
 	var noise := FastNoiseLite.new()
 	noise.seed = worldSeed
-	noise.frequency = 4.0 / W
+	noise.frequency = 10.0 / W
 	for i in W * H:
 		var x := i % W
 		var y := i / W

@@ -2,6 +2,7 @@ extends Control
 ## Draws the world as one image, one pixel per tile, and reports clicks.
 
 signal tileClicked(index: int)
+signal cardDropped(index: int, tile: int)
 
 var mapTexture: ImageTexture
 var zoom := 1.0
@@ -63,7 +64,7 @@ func ZoomAt(point: Vector2, factor: float) -> void:
 	var before := (point - MapOrigin()) / TileSize()
 	zoom = clampf(zoom * factor, 0.1, 20.0)
 	pan += point - (MapOrigin() + before * TileSize())
-	if zoom == 1.0:
+	if zoom <= 1.0:
 		pan = Vector2.ZERO
 	queue_redraw()
 
@@ -81,3 +82,18 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and event.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE):
 		pan += event.relative
 		queue_redraw()
+
+
+func TileAt(point: Vector2) -> int:
+	var p := Vector2i(((point - MapOrigin()) / TileSize()).floor())
+	if Rect2i(0, 0, World.W, World.H).has_point(p):
+		return p.y * World.W + p.x
+	return -1
+
+
+func _can_drop_data(atPosition: Vector2, data: Variant) -> bool:
+	return data is Dictionary and data.has("card") and TileAt(atPosition) >= 0
+
+
+func _drop_data(atPosition: Vector2, data: Variant) -> void:
+	cardDropped.emit(data["card"], TileAt(atPosition))
