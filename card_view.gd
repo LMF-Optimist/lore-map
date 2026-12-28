@@ -1,9 +1,8 @@
 extends Control
 ## One card in the hand. Drag it onto the map to play it.
 
-const TITLES := {"expand": "Expand", "attack": "Attack"}
-const DESCRIPTIONS := {"expand": "Drop on your land to settle.", "attack": "Drop on a neighbour to invade."}
-const CARDSIZE := Vector2(130, 180)
+const CardLibrary := preload("res://library.gd")
+const CARDSIZE := Vector2(118, 170)
 
 var index := 0
 var cardType := ""
@@ -34,7 +33,8 @@ func Setup(newIndex: int, newType: String) -> void:
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_child(art)
 
-	for text in [TITLES[cardType], DESCRIPTIONS[cardType]]:
+	var card = CardLibrary.Make(cardType)
+	for text in [card.title, card.description]:
 		var label := Label.new()
 		label.text = text
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

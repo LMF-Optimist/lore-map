@@ -3,11 +3,13 @@ extends Control
 
 const World := preload("res://world.gd")
 const MapView := preload("res://map_view.gd")
-const CARDNAMES := {"expand": "Expand", "attack": "Attack"}
+const CardLibrary := preload("res://library.gd")
 const CARDVIEW := preload("res://card_view.gd")
+const DECK := preload("res://deck.gd")
 
 var world: World
 var map: MapView
+var decks := {}  		  # nation id -> Deck
 var current := 1          # nation whose hand is being played
 var placing := true		  # true = placing a new nation, false = playing cards
 var hand: Array = []
@@ -147,9 +149,11 @@ func MakeButton(parent: Node, text: String, action: Callable) -> Button:
 func StartTurn(id: int) -> void:
 	current = id
 	targeting = -1
+	if not decks.has(id):
+		decks[id] = DECK.new(world.rng)
 	hand = []
-	for i in 2:
-		hand.append({"type": "expand" if world.rng.randf() < 0.6 else "attack", "used": false})
+	for type in decks[id].Draw(3):
+		hand.append({"type": type, "used": false})
 	nameEdit.text = world.nations[id].name
 	nameEdit.editable = true
 	hint.text = "Play any of these cards, or skip them."
@@ -160,7 +164,7 @@ func Refresh() -> void:
 	var nation: Dictionary = world.nations[current]
 	title.text = "Year %d: %s to play" % [world.year, nation.name]
 	title.add_theme_color_override("font_color", MapView.NATIONCOLOURS[current])
-	stats.text = "Troops: %d    Lands: %d" % [int(nation.troops), nation.tiles]
+	stats.text = "Troops: %d    Lands: %d\nDeck: %d    Discard: %d" % [int(nation.troops), nation.tiles, decks[current].drawPile.size(), decks[current].discardPile.size()]
 
 	for child in handBox.get_children():
 		child.queue_free()
@@ -188,7 +192,7 @@ func NextLiving(after: int) -> int:
 
 func QueueCard(index: int, target: int) -> void:
 	hand[index].used = true
-	queued.append({"nation": current, "type": hand[index].type, "target": target})
+	queued.append({"nation": current, "card": CardLibrary.Make(hand[index].type), "target": target})
 	Refresh()
 
 
@@ -198,21 +202,14 @@ func OnTileClicked(tile: int) -> void:
 
 
 func OnCardDropped(index: int, tile: int) -> void:
+	var card = CardLibrary.Make(hand[index].type)
 	var target := world.tileOwner[tile]
-	var nation: Dictionary = world.nations[current]
-	if hand[index].type == "expand":
-		if target != current:
-			hint.text = "Drop Expand on %s's own land." % nation.name
-			return
-		hint.text = "%s will expand." % nation.name
-		QueueCard(index, World.EMPTY)
-	elif target == World.EMPTY or target == current:
-		hint.text = "Drop Attack on another nation."
-	elif not world.ShareBorder(current, target):
-		hint.text = "%s does not share a border." % world.nations[target].name
-	else:
-		hint.text = "%s will attack %s." % [nation.name, world.nations[target].name]
-		QueueCard(index, target)
+	var problem: String = card.Check(world, current, target)
+	if problem != "":
+		hint.text = problem
+		return
+	hint.text = "%s plays %s." % [world.nations[current].name, card.title]
+	QueueCard(index, target)
 
 func OnUndo() -> void:
 	queued = queued.filter(func(card): return card.nation != current)
@@ -225,6 +222,7 @@ func OnUndo() -> void:
 
 func OnNext() -> void:
 	var next := NextLiving(current)
+	decks[current].Discard(hand.map(func(card): return card.type))
 	if next != -1:
 		StartTurn(next)
 		return

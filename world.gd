@@ -164,16 +164,19 @@ func StartResolution(cards: Array) -> void:
 	year += timePeriod
 	attacks.clear()
 	tick = 0
-	for card in cards:
-		var nation: Dictionary = nations[card.nation]
-		var troops: float = nation.troops * 0.4
-		nation.troops -= troops
-		AddAttack(card.nation, card.target, troops)
+	for play in cards:
+		play.card.Resolve(self, play.nation, play.target)
 	CancelOpposingAttacks()
 	for attack in attacks:
 		for i in W * H:
 			if tileOwner[i] == attack.actor:
 				QueueNeighbours(attack, i)
+
+
+func SendTroops(actor: int, target: int, share: float) -> void:
+	var troops: float = nations[actor].troops * share
+	nations[actor].troops -= troops
+	AddAttack(actor, target, troops)
 
 
 func AddAttack(actor: int, target: int, troops: float) -> void:
