@@ -2,3 +2,7 @@ res://main.gd
 res://map_view.gd
 res://world.gd
 res://traits.gd
+res://library.gd
+res://deck.gd
+res://cards/card.gd
+res://cards/building.gd

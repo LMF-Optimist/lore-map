@@ -1,7 +1,7 @@
 extends RefCounted
 ## One nation's draw pile and discard pile.
 
-const STARTINGCARDS := {"expand": 6, "attack": 4}
+const STARTINGCARDS := {"expand": 6, "attack": 4, "farm": 2, "barracks": 2, "fort": 1, "port": 1}
 
 var drawPile: Array = []
 var discardPile: Array = []

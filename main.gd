@@ -290,9 +290,9 @@ func NextLiving(after: int) -> int:
 	return -1
 
 
-func QueueCard(index: int, target: int) -> void:
+func QueueCard(index: int, card, target: int) -> void:
 	hand[index].used = true
-	queued.append({"nation": current, "card": CardLibrary.Make(hand[index].type), "target": target})
+	queued.append({"nation": current, "card": card, "target": target})
 	Refresh()
 
 
@@ -303,13 +303,14 @@ func OnTileClicked(tile: int) -> void:
 
 func OnCardDropped(index: int, tile: int) -> void:
 	var card = CardLibrary.Make(hand[index].type)
+	card.tile = tile
 	var target := world.tileOwner[tile]
 	var problem: String = card.Check(world, current, target)
 	if problem != "":
 		hint.text = problem
 		return
 	hint.text = "%s plays %s." % [world.nations[current].name, card.title]
-	QueueCard(index, target)
+	QueueCard(index, card, target)
 
 func OnUndo() -> void:
 	queued = queued.filter(func(card): return card.nation != current)

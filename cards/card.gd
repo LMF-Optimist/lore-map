@@ -3,6 +3,7 @@ extends RefCounted
 
 var title := ""
 var description := ""
+var tile := -1
 
 
 ## Return "" if the drop is allowed, otherwise the reason it isn't.

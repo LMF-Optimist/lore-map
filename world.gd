@@ -12,6 +12,9 @@ const HILLS := 2
 const MOUNTAINS := 3
 const TERRAINCOST := [1.0, 1.0, 2.0, 4.0]
 const STARTTROOPS := 200.0
+const FORTRADIUS := 8.0
+const SEARANGE := 60
+const LANDINGSITES := 10
 
 var setup: Array = []  # one {"name", "colour", "troops"} per nation
 var rng := RandomNumberGenerator.new()
@@ -20,6 +23,7 @@ var tileOwner := PackedByteArray()   # 0 = unclaimed, otherwise a nation id
 var nations: Array = [null]          # index = nation id
 var attacks: Array = []
 var events: Array = []               # every change to the world is recorded here
+var buildings := {}  # tile -> kind
 var year := 0
 var timePeriod := 5
 var tick := 0
@@ -88,6 +92,65 @@ func FoundNation(tile: int) -> bool:
 	return true
 
 
+func Build(actor: int, tile: int, kind: String) -> void:
+	if buildings.has(tile) or tileOwner[tile] != actor:
+		return
+	buildings[tile] = kind
+	Record("built", actor, EMPTY, 0, "%s in %s" % [kind, RegionName(Position(tile))])
+
+
+func CountBuildings(id: int, kind: String) -> int:
+	var count := 0
+	for tile in buildings:
+		if buildings[tile] == kind and tileOwner[tile] == id:
+			count += 1
+	return count
+
+
+func IsFortified(id: int, at: int) -> bool:
+	for tile in buildings:
+		if buildings[tile] == "fort" and tileOwner[tile] == id and Position(tile).distance_to(Position(at)) <= FORTRADIUS:
+			return true
+	return false
+
+
+func IsCoast(tile: int) -> bool:
+	if terrain[tile] == WATER:
+		return false
+	for n in Neighbours(tile):
+		if terrain[n] == WATER:
+			return true
+	return false
+
+
+## Coasts owned by target that can be reached by water from id's ports.
+func SeaLandings(id: int, target: int) -> Array:
+	var found: Array = []
+	if TraitValue(id, "aquatic", false):
+		return found
+	var frontier: Array = []
+	var seen := {}
+	for tile in buildings:
+		if buildings[tile] == "port" and tileOwner[tile] == id:
+			frontier.append(tile)
+			seen[tile] = true
+	for distance in SEARANGE:
+		var nextFrontier: Array = []
+		for tile in frontier:
+			for n in Neighbours(tile):
+				if seen.has(n):
+					continue
+				seen[n] = true
+				if terrain[n] == WATER:
+					nextFrontier.append(n)
+				elif tileOwner[n] == target and terrain[tile] == WATER:
+					found.append(n)
+					if found.size() >= LANDINGSITES:
+						return found
+		frontier = nextFrontier
+	return found
+
+
 # ---------- helpers ----------
 
 func Position(i: int) -> Vector2:
@@ -122,7 +185,7 @@ func ShareBorder(a: int, b: int) -> bool:
 		for n in Neighbours(i):
 			if tileOwner[n] == b and CanEnter(a, n):
 				return true
-	return false
+	return not SeaLandings(a, b).is_empty()
 
 
 func RegionName(p: Vector2) -> String:
@@ -166,6 +229,8 @@ func Describe(e: Dictionary) -> String:
 			return "%s sought new lands but found none." % who
 		"fell":
 			return "%s was destroyed by %s." % [whom, who]
+		"built":
+			return "%s built a %s." % [who, e.where]
 	return ""
 
 
@@ -192,6 +257,11 @@ func StartResolution(cards: Array) -> void:
 		for i in W * H:
 			if tileOwner[i] == attack.actor:
 				QueueNeighbours(attack, i)
+		for tile in SeaLandings(attack.actor, attack.target):
+			attack.landings[tile] = true
+			if not attack.queued.has(tile):
+				attack.queued[tile] = true
+				HeapPush(attack.heap, [rng.randf_range(4.0, 12.0), tile])
 
 
 func SendTroops(actor: int, target: int, share: float) -> void:
@@ -206,7 +276,7 @@ func AddAttack(actor: int, target: int, troops: float) -> void:
 			attack.troops += troops
 			return
 	attacks.append({"actor": actor, "target": target, "troops": troops,
-		"heap": [], "queued": {}, "taken": 0, "sum": Vector2.ZERO, "done": false})
+		"heap": [], "queued": {}, "taken": 0, "sum": Vector2.ZERO, "done": false,"landings": {},})
 
 
 func CancelOpposingAttacks() -> void:
@@ -239,7 +309,9 @@ func Step() -> bool:
 func TakeNextTile(attack: Dictionary) -> bool:
 	var i: int = HeapPop(attack.heap)[1]
 	attack.queued.erase(i)
-	if tileOwner[i] != attack.target or not Touches(i, attack.actor):
+	var byLand := Touches(i, attack.actor)
+
+	if tileOwner[i] != attack.target or not (byLand or attack.landings.has(i)):
 		return false
 
 	var cost := TerrainCost(attack.actor, i)
@@ -252,6 +324,12 @@ func TakeNextTile(attack: Dictionary) -> bool:
 		cost *= 1.0 + defenderLoss
 		cost *= TraitValue(attack.actor, "attackCost", 1.0)
 		cost *= TraitValue(attack.target, "defence", 1.0)
+	
+	if not byLand:
+		cost *= 2.0
+	if attack.target != EMPTY and IsFortified(attack.target, i):
+		cost *= 2.0
+
 	if attack.troops < cost:
 		Finish(attack)
 		return false
@@ -307,8 +385,9 @@ func EndPeriod() -> void:
 	for id in range(1, nations.size()):
 		var nation: Dictionary = nations[id]
 		if IsAlive(id):
-			var cap: float = 200.0 + nation.tiles * 3.0
-			nation.troops = minf(cap, nation.troops + (30.0 + nation.tiles * 0.4) * TraitValue(id, "growth", 1.0))
+			var cap: float = 200.0 + nation.tiles * 3.0 + CountBuildings(id, "barracks") * 150.0
+			var growth: float = 30.0 + nation.tiles * 0.4 + CountBuildings(id, "farm") * 15.0
+			nation.troops = minf(cap, nation.troops + growth * TraitValue(id, "growth", 1.0))
 
 
 # ---------- binary heap (smallest priority first) ----------

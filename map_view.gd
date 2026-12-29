@@ -4,10 +4,8 @@ extends Control
 signal tileClicked(index: int)
 signal cardDropped(index: int, tile: int)
 
-var mapTexture: ImageTexture
-var zoom := 1.0
-var pan := Vector2.ZERO
 
+const Buildings := preload("res://buildings.gd")
 const World := preload("res://world.gd")
 
 const TERRAINCOLOURS := [Color("2b4a6f"),
@@ -21,7 +19,12 @@ const NATIONCOLOURS := [Color.BLACK,
 						 Color("7b5ea7"), 
 						 Color("00798c")]
 
+
 var image := Image.create_empty(World.W, World.H, false, Image.FORMAT_RGBA8)
+var mapTexture: ImageTexture
+var zoom := 1.0
+var pan := Vector2.ZERO
+var shownWorld: World
 
 
 func _ready() -> void:
@@ -32,6 +35,7 @@ func _ready() -> void:
 	
 
 func DrawWorld(world: World, highlight: int) -> void:
+	shownWorld = world
 	for i in World.W * World.H:
 		var id := world.tileOwner[i]
 		var colour: Color = TERRAINCOLOURS[world.terrain[i]]
@@ -59,6 +63,15 @@ func MapOrigin() -> Vector2:
 
 func _draw() -> void:
 	draw_texture_rect(mapTexture, Rect2(MapOrigin(), Vector2(World.W, World.H) * TileSize()), false)
+	if shownWorld == null:
+		return
+	for tile in shownWorld.buildings:
+		var i: int = tile
+		var centre := MapOrigin() + (Vector2(i % World.W, i / World.W) + Vector2(0.5, 0.5)) * TileSize()
+		var half := maxf(5.0, TileSize() * 1.5)
+		draw_rect(Rect2(centre - Vector2(half, half), Vector2(half, half) * 2.0), Color.WHITE)
+		draw_string(ThemeDB.fallback_font, centre + Vector2(-half * 0.5, half * 0.6),
+			Buildings.BUILDINGS[shownWorld.buildings[i]].letter, HORIZONTAL_ALIGNMENT_LEFT, -1, int(half * 1.6), Color.BLACK)
 
 
 func ZoomAt(point: Vector2, factor: float) -> void:
