@@ -6,6 +6,13 @@ const MapView := preload("res://map_view.gd")
 const CardLibrary := preload("res://library.gd")
 const CARDVIEW := preload("res://card_view.gd")
 const DECK := preload("res://deck.gd")
+const Traits := preload("res://traits.gd")
+const DEFAULTNATIONS := [
+	["Veska", Color("d1495b")], ["Orun", Color("edae49")],
+	["Calder", Color("7b5ea7")], ["Ithil", Color("00798c")],
+	["Maren", Color("e76f9a")], ["Tovik", Color("f4f1de")],
+	["Sarn", Color("3d3b8e")], ["Quell", Color("2f7d32")],
+]
 
 var world: World
 var map: MapView
@@ -36,7 +43,6 @@ var notesLabel: Label
 
 
 func _ready() -> void:
-	world = World.new(randi())
 	BuildInterface()
 	nameEdit.editable = false
 	undoButton.disabled = true
@@ -45,21 +51,23 @@ func _ready() -> void:
 	ShowStartMenu()
 
 
-func ShowStartMenu() -> void:
-	menu = ColorRect.new()  # covers the game and blocks clicks
+func MakeScreen(width: float) -> VBoxContainer:
+	menu = ColorRect.new()
 	menu.color = Color("1b2430")
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(menu)
-
 	var centre := CenterContainer.new()
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	menu.add_child(centre)
-
 	var box := VBoxContainer.new()
-	box.custom_minimum_size.x = 320
+	box.custom_minimum_size.x = width
 	box.add_theme_constant_override("separation", 12)
 	centre.add_child(box)
+	return box
 
+
+func ShowStartMenu() -> void:
+	var box := MakeScreen(320)
 	var heading := MakeLabel(box)
 	heading.text = "Lore Map"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -68,9 +76,64 @@ func ShowStartMenu() -> void:
 	menuMessage = MakeLabel(box)
 
 
-func OnGenerate() -> void:
+func ShowNationSetup(heightMap: Image) -> void:
 	menu.queue_free()
-	StartWorld(null)
+	var box := MakeScreen(460)
+	MakeLabel(box).text = "Number of nations"
+	var countBox := SpinBox.new()
+	countBox.min_value = 2
+	countBox.max_value = DEFAULTNATIONS.size()
+	countBox.value = 4
+	box.add_child(countBox)
+	MakeLabel(box).text = "Name, colour and trait"
+
+	var rows: Array = []
+	for i in DEFAULTNATIONS.size():
+		var row := HBoxContainer.new()
+		var nameBox := LineEdit.new()
+		nameBox.text = DEFAULTNATIONS[i][0]
+		nameBox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var colourBox := ColorPickerButton.new()
+		colourBox.color = DEFAULTNATIONS[i][1]
+		colourBox.custom_minimum_size.x = 60
+		var traitBox := OptionButton.new()
+		for traitId in Traits.TRAITS:
+			traitBox.add_item(Traits.TRAITS[traitId].title)
+			var item := traitBox.item_count - 1
+			traitBox.set_item_metadata(item, traitId)
+			traitBox.set_item_tooltip(item, Traits.TRAITS[traitId].description)
+		row.add_child(nameBox)
+		row.add_child(colourBox)
+		row.add_child(traitBox)
+		row.visible = i < 4
+		box.add_child(row)
+		rows.append({"row": row, "nameBox": nameBox, "colourBox": colourBox, "traitBox": traitBox})
+
+	countBox.value_changed.connect(ShowRows.bind(rows))
+	MakeButton(box, "Start", OnSetupDone.bind(heightMap, countBox, rows))
+
+
+func ShowRows(count: float, rows: Array) -> void:
+	for i in rows.size():
+		rows[i].row.visible = i < count
+
+
+func OnSetupDone(heightMap: Image, countBox: SpinBox, rows: Array) -> void:
+	var nationSetup: Array = []
+	for i in int(countBox.value):
+		var nationName: String = rows[i].nameBox.text.strip_edges()
+		if nationName == "":
+			nationName = "Nation %d" % (i + 1)
+		nationSetup.append({"name": nationName,
+			"colour": rows[i].colourBox.color,
+			"traitId": rows[i].traitBox.get_selected_metadata(),
+			"troops": World.STARTTROOPS})
+	menu.queue_free()
+	StartWorld(heightMap, nationSetup)
+
+
+func OnGenerate() -> void:
+	ShowNationSetup(null)
 
 
 func ChooseMap() -> void:
@@ -92,21 +155,22 @@ func OnMapChosen(path: String) -> void:
 	if picture == null:
 		menuMessage.text = "Couldn't load that image."
 		return
-	menu.queue_free()
-	StartWorld(picture)
+	ShowNationSetup(picture)
 
 
-func StartWorld(heightMap: Image) -> void:
-	world = World.new(randi(), heightMap)
+func StartWorld(heightMap: Image, nationSetup: Array) -> void:
+	print("nations: ", nationSetup)
+	world = World.new(randi(), heightMap, nationSetup)
 	map.DrawWorld(world, 0)
 	PromptPlacement()
 
 
 func PromptPlacement() -> void:
 	var id := world.nations.size()
-	title.text = "Place %s" % World.STARTNAMES[id-1]
-	title.add_theme_color_override("font_color", MapView.NATIONCOLOURS[id])
-	hint.text = "Click on land to found your nation."
+	title.text = "Place %s" % world.setup[id - 1].name
+	title.add_theme_color_override("font_color", world.setup[id - 1].colour)
+	var aquatic: bool = Traits.TRAITS[world.setup[id - 1].traitId].get("aquatic", false)
+	hint.text = "Click on %s to found your nation." % ("water" if aquatic else "land")
 
 
 func PlaceNation(tile: int) -> void:
@@ -115,7 +179,7 @@ func PlaceNation(tile: int) -> void:
 		return
 	ShowNewEvents()
 	map.DrawWorld(world, 0)
-	if world.nations.size() <= World.STARTNAMES.size():
+	if world.nations.size() <= world.setup.size():
 		PromptPlacement()
 	else:
 		placing = false
@@ -199,7 +263,7 @@ func StartTurn(id: int) -> void:
 func Refresh() -> void:
 	var nation: Dictionary = world.nations[current]
 	title.text = "Year %d: %s to play" % [world.year, nation.name]
-	title.add_theme_color_override("font_color", MapView.NATIONCOLOURS[current])
+	title.add_theme_color_override("font_color", nation.colour)
 	stats.text = "Troops: %d    Lands: %d\nDeck: %d    Discard: %d" % [int(nation.troops), nation.tiles, decks[current].drawPile.size(), decks[current].discardPile.size()]
 
 	for child in handBox.get_children():

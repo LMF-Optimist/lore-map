@@ -1,6 +1,8 @@
 extends RefCounted
 ## The map and the simulation. Nothing in here touches the screen.
 
+const Traits := preload("res://traits.gd")
+
 const W := 160 * 2
 const H := 100 * 2
 const EMPTY := 0
@@ -8,10 +10,10 @@ const WATER := 0
 const PLAINS := 1
 const HILLS := 2
 const MOUNTAINS := 3
-const TERRAINCOST := [0.0, 1.0, 2.0, 4.0]
-const STARTNAMES := ["Veska", "Orun", "Calder", "Ithil"]
+const TERRAINCOST := [1.0, 1.0, 2.0, 4.0]
 const STARTTROOPS := 200.0
 
+var setup: Array = []  # one {"name", "colour", "troops"} per nation
 var rng := RandomNumberGenerator.new()
 var terrain := PackedByteArray()
 var tileOwner := PackedByteArray()   # 0 = unclaimed, otherwise a nation id
@@ -23,7 +25,8 @@ var timePeriod := 5
 var tick := 0
 
 
-func _init(worldSeed: int, heightMap: Image = null) -> void:
+func _init(worldSeed: int, heightMap: Image = null, nationSetup: Array = []) -> void:
+	setup = nationSetup
 	rng.seed = worldSeed
 	terrain.resize(W * H)
 	tileOwner.resize(W * H)
@@ -70,11 +73,16 @@ func MakeTerrainFromImage(source: Image) -> void:
 
 func FoundNation(tile: int) -> bool:
 	var id := nations.size()
-	if id > STARTNAMES.size() or terrain[tile] == WATER or tileOwner[tile] != EMPTY:
+	if id > setup.size() or tileOwner[tile] != EMPTY:
 		return false
-	nations.append({"name": STARTNAMES[id - 1], "tiles": 0, "troops": STARTTROOPS})
+	var chosen: Dictionary = setup[id - 1]
+	var aquatic: bool = Traits.TRAITS[chosen.traitId].get("aquatic", false)
+	if (terrain[tile] == WATER) != aquatic:
+		return false
+	nations.append({"name": chosen.name, "colour": chosen.colour, "traitId": chosen.traitId,
+		"tiles": 0, "troops": chosen.troops})
 	for i in W * H:
-		if terrain[i] != WATER and tileOwner[i] == EMPTY and Position(i).distance_to(Position(tile)) < 3.5:
+		if tileOwner[i] == EMPTY and CanEnter(id, i) and Position(i).distance_to(Position(tile)) < 3.5:
 			Claim(i, id)
 	Record("founded", id, EMPTY, 0, RegionName(Position(tile)))
 	return true
@@ -84,6 +92,10 @@ func FoundNation(tile: int) -> bool:
 
 func Position(i: int) -> Vector2:
 	return Vector2(i % W, i / W)
+
+
+func CanEnter(id: int, tile: int) -> bool:
+	return (terrain[tile] == WATER) == TraitValue(id, "aquatic", false)
 
 
 func Neighbours(i: int) -> Array:
@@ -108,7 +120,7 @@ func ShareBorder(a: int, b: int) -> bool:
 		if tileOwner[i] != a:
 			continue
 		for n in Neighbours(i):
-			if tileOwner[n] == b and terrain[n] != WATER:
+			if tileOwner[n] == b and CanEnter(a, n):
 				return true
 	return false
 
@@ -155,6 +167,15 @@ func Describe(e: Dictionary) -> String:
 		"fell":
 			return "%s was destroyed by %s." % [whom, who]
 	return ""
+
+
+func TraitValue(id: int, key: String, fallback: Variant) -> Variant:
+	return Traits.TRAITS[nations[id].traitId].get(key, fallback)
+
+
+func TerrainCost(id: int, tile: int) -> float:
+	var costs: Array = TraitValue(id, "terrain", TERRAINCOST)
+	return costs[terrain[tile]]
 
 
 # ---------- rounds ----------
@@ -221,12 +242,16 @@ func TakeNextTile(attack: Dictionary) -> bool:
 	if tileOwner[i] != attack.target or not Touches(i, attack.actor):
 		return false
 
-	var cost: float = TERRAINCOST[terrain[i]]
+	var cost := TerrainCost(attack.actor, i)
 	var defenderLoss := 0.0
-	if attack.target != EMPTY:
+	if attack.target == EMPTY:
+		cost *= TraitValue(attack.actor, "expandCost", 1.0)
+	else:
 		var defender: Dictionary = nations[attack.target]
 		defenderLoss = defender.troops / maxf(1.0, defender.tiles)
 		cost *= 1.0 + defenderLoss
+		cost *= TraitValue(attack.actor, "attackCost", 1.0)
+		cost *= TraitValue(attack.target, "defence", 1.0)
 	if attack.troops < cost:
 		Finish(attack)
 		return false
@@ -252,14 +277,14 @@ func Touches(i: int, id: int) -> bool:
 
 func QueueNeighbours(attack: Dictionary, from: int) -> void:
 	for n in Neighbours(from):
-		if terrain[n] == WATER or tileOwner[n] != attack.target or attack.queued.has(n):
+		if not CanEnter(attack.actor, n) or tileOwner[n] != attack.target or attack.queued.has(n):
 			continue
 		var owned := 0
 		for m in Neighbours(n):
 			if tileOwner[m] == attack.actor:
 				owned += 1
 		# Lowest goes first: rough ground waits, gaps fill before spikes grow.
-		var priority: float = tick + TERRAINCOST[terrain[n]] * (rng.randf_range(1.0, 1.5) - 0.2 * owned) * 4.0
+		var priority: float = tick + TerrainCost(attack.actor, n) * (rng.randf_range(1.0, 1.5) - 0.2 * owned) * 4.0
 		attack.queued[n] = true
 		HeapPush(attack.heap, [priority, n])
 
@@ -283,7 +308,7 @@ func EndPeriod() -> void:
 		var nation: Dictionary = nations[id]
 		if IsAlive(id):
 			var cap: float = 200.0 + nation.tiles * 3.0
-			nation.troops = minf(cap, nation.troops + 30.0 + nation.tiles * 0.4)
+			nation.troops = minf(cap, nation.troops + (30.0 + nation.tiles * 0.4) * TraitValue(id, "growth", 1.0))
 
 
 # ---------- binary heap (smallest priority first) ----------

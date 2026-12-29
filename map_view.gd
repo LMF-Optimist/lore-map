@@ -36,7 +36,8 @@ func DrawWorld(world: World, highlight: int) -> void:
 		var id := world.tileOwner[i]
 		var colour: Color = TERRAINCOLOURS[world.terrain[i]]
 		if id != World.EMPTY:
-			colour = colour.lerp(NATIONCOLOURS[id], 0.75)
+			var strength := 0.55 if world.terrain[i] == World.WATER else 0.75
+			colour = colour.lerp(world.nations[id].colour, strength)
 			if id == highlight:
 				colour = colour.lightened(0.25)
 			for n in world.Neighbours(i):

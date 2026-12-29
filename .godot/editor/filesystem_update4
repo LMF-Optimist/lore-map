@@ -1,9 +1,4 @@
 res://main.gd
-res://world.gd
 res://map_view.gd
-res://card_view.gd
-res://deck.gd
-res://cards/card.gd
-res://cards/expand.gd
-res://libary.gd
-res://cards/attack.gd
+res://world.gd
+res://traits.gd
